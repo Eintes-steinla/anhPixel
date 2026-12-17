@@ -1,0 +1,903 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px);
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        background: #fff;
+        color: #000;
+      }
+      img {
+        max-width: 100%;
+      }
+      [hidden]:not([hidden="until-found" i]) {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <title>Pixel hóa ảnh</title>
+    <meta
+      name="claude:search"
+      content="Công cụ biến ảnh thành ảnh pixel art. Tải ảnh lên, kéo thanh trượt để đổi số lượng pixel, giảm số màu, bật lưới ô vuông. Có đường trượt ở giữa để so sánh ảnh gốc với ảnh pixel và nút tải ảnh về. Giao diện hai cột, có ảnh mẫu sẵn. Còn gọi là pixelate, mosaic, bộ lọc pixel."
+    />
+    <meta name="claude:viewport-fit-sides" content="cover" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      /* Bố cục: cột điều khiển hẹp bên trái, vùng xem trước lớn bên phải; xếp một cột ở màn hình nhỏ */
+      :root {
+        --bg: #f2f3f8;
+        --surface: #ffffff;
+        --fg: #151823;
+        --muted: #5d6275;
+        --line: #dcdfeb;
+        --accent: #4a49e6;
+        --accent-fg: #ffffff;
+        --check-a: #e9ebf3;
+        --check-b: #f8f9fd;
+        color-scheme: light;
+        --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-body);
+        font-size: 15px;
+        line-height: 1.5;
+        padding-block: 28px 48px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      header {
+        margin-bottom: 22px;
+      }
+      h1 {
+        font-family: var(--font-body);
+        font-weight: 700;
+        font-size: clamp(26px, 5vw, 34px);
+        line-height: 1.15;
+        margin: 0 0 6px;
+        text-wrap: balance;
+      }
+      header p {
+        margin: 0;
+        color: var(--muted);
+        max-width: 60ch;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 320px minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 800px) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        min-width: 0;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .field > label,
+      .field > .lbl {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--accent);
+        height: 28px;
+      }
+      input[type="number"],
+      select {
+        font: inherit;
+        color: var(--fg);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 7px 9px;
+        min-width: 0;
+      }
+      input[type="number"] {
+        width: 78px;
+        font-variant-numeric: tabular-nums;
+      }
+      select {
+        width: 100%;
+      }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .check input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--accent);
+        margin: 0;
+      }
+
+      button,
+      .btn {
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        border-radius: 7px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--fg);
+        padding: 9px 14px;
+        text-align: center;
+      }
+      button.primary,
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-fg);
+      }
+      button:hover,
+      .btn:hover {
+        filter: brightness(0.96);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .btn input {
+        display: none;
+      }
+      .btn:focus-within {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .drop {
+        border: 2px dashed var(--line);
+        border-radius: 8px;
+        padding: 14px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .drop.over {
+        border-color: var(--accent);
+        color: var(--fg);
+      }
+      .drop .btn {
+        margin-bottom: 8px;
+        display: inline-block;
+      }
+
+      .stage {
+        background-color: var(--check-b);
+        background-image:
+          linear-gradient(
+            45deg,
+            var(--check-a) 25%,
+            transparent 25%,
+            transparent 75%,
+            var(--check-a) 75%
+          ),
+          linear-gradient(
+            45deg,
+            var(--check-a) 25%,
+            transparent 25%,
+            transparent 75%,
+            var(--check-a) 75%
+          );
+        background-size: 20px 20px;
+        background-position:
+          0 0,
+          10px 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+      }
+      .cmp {
+        --pos: 50%;
+        position: relative;
+        max-width: 100%;
+        line-height: 0;
+        cursor: ew-resize;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: pan-y;
+        border-radius: 2px;
+        overflow: hidden;
+        box-shadow:
+          0 1px 0 var(--line),
+          0 8px 24px rgba(0, 0, 0, 0.18);
+      }
+      .cmp img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        -webkit-user-drag: none;
+      }
+      #result {
+        image-rendering: pixelated;
+        max-height: max(220px, calc(100vh - 190px));
+        width: auto;
+      }
+      @media (max-width: 800px) {
+        #result {
+          max-height: max(200px, calc(100vh - 300px));
+        }
+      }
+      #orig-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+      }
+      .tag {
+        position: absolute;
+        top: 8px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        pointer-events: none;
+        font: 600 11px/1.4 var(--font-body);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        background: rgba(15, 17, 24, 0.72);
+        color: #ffffff;
+      }
+      .tag.l {
+        left: 8px;
+      }
+      .tag.r {
+        right: 8px;
+      }
+      .handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--pos);
+        width: 2px;
+        margin-left: -1px;
+        background: #ffffff;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+        outline: none;
+      }
+      .knob {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 36px;
+        height: 36px;
+        margin: -18px 0 0 -18px;
+        border-radius: 50%;
+        background: #ffffff;
+        color: #151823;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font: 700 15px/1 var(--font-body);
+      }
+      .handle:focus-visible .knob {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .info {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        justify-content: space-between;
+        margin: 10px 2px 12px;
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .note {
+        margin: 12px 2px 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .status {
+        min-height: 1.4em;
+      }
+      .right {
+        min-width: 0;
+      }
+    </style>
+
+    <div class="wrap">
+      <header>
+        <h1 style="text-transform: uppercase">Pixel hóa ảnh</h1>
+      </header>
+
+      <div class="layout">
+        <section class="panel" aria-label="Điều khiển">
+          <div class="field">
+            <span class="lbl">Ảnh nguồn</span>
+            <div class="drop" id="drop">
+              <label class="btn primary" for="file"
+                >Chọn ảnh
+                <input
+                  type="file"
+                  id="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                />
+              </label>
+              <div>hoặc kéo thả, hoặc dán ảnh (Ctrl+V)</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="num">Số pixel theo chiều ngang</label>
+            <div class="row">
+              <input
+                type="range"
+                id="range"
+                min="4"
+                max="299"
+                value="48"
+                aria-label="Số pixel theo chiều ngang"
+              />
+              <input type="number" id="num" min="4" max="299" value="48" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="colors">Số màu</label>
+            <select id="colors">
+              <option value="0">Giữ nguyên màu gốc</option>
+              <option value="64">64 màu</option>
+              <option value="32">32 màu</option>
+              <option value="16">16 màu</option>
+              <option value="8">8 màu</option>
+              <option value="4">4 màu</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="check"
+              ><input type="checkbox" id="grid" /> Hiện đường lưới giữa các
+              pixel</label
+            >
+          </div>
+        </section>
+
+        <section class="right" aria-label="Kết quả">
+          <div class="stage">
+            <div class="cmp" id="cmp">
+              <img id="result" alt="Ảnh sau khi pixel hóa" draggable="false" />
+              <img id="orig-img" alt="" draggable="false" />
+              <span class="tag l">Gốc</span>
+              <span class="tag r">Pixel</span>
+              <div
+                class="handle"
+                id="handle"
+                role="slider"
+                tabindex="0"
+                aria-label="Đường trượt so sánh ảnh gốc và ảnh pixel"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="50"
+              >
+                <span class="knob">↔</span>
+              </div>
+            </div>
+          </div>
+          <div class="info">
+            <span id="dims">—</span>
+            <span id="srcname">Ảnh mẫu</span>
+          </div>
+          <div class="actions">
+            <button class="primary" id="download" type="button">
+              Tải ảnh về
+            </button>
+            <button id="copy" type="button">Sao chép ảnh</button>
+          </div>
+          <p class="note status" id="status" role="status"></p>
+          <p class="note">
+            Ảnh tải về có kích thước lớn, từng pixel là một ô vuông rõ nét. Nếu
+            nút tải không hoạt động, kéo đường trượt sang trái hết cỡ rồi nhấp
+            chuột phải vào ảnh để lưu (trên điện thoại thì giữ ngón tay lên
+            ảnh).
+          </p>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var range = $("range"),
+          num = $("num"),
+          colorsSel = $("colors"),
+          gridCb = $("grid");
+        var resultImg = $("result"),
+          origImg = $("orig-img"),
+          dims = $("dims"),
+          srcname = $("srcname"),
+          statusEl = $("status");
+
+        var MAX_SRC = 1600; // cạnh dài tối đa của ảnh nguồn khi xử lý
+        var OUT_TARGET = 960; // chiều rộng ảnh xuất gần bằng giá trị này
+
+        var srcW = 0,
+          srcH = 0,
+          srcData = null;
+        var pixelURL = "",
+          origURL = "",
+          pixelBlob = null;
+        var pending = false;
+
+        function clamp(v) {
+          v = Math.round(+v);
+          if (!isFinite(v)) v = 48;
+          return Math.max(4, Math.min(299, v));
+        }
+        function say(t) {
+          statusEl.textContent = t || "";
+        }
+
+        function setSource(drawFn, w, h, name) {
+          var scale = Math.min(1, MAX_SRC / Math.max(w, h));
+          srcW = Math.max(1, Math.round(w * scale));
+          srcH = Math.max(1, Math.round(h * scale));
+          var c = document.createElement("canvas");
+          c.width = srcW;
+          c.height = srcH;
+          var ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, srcW, srcH);
+          drawFn(ctx, srcW, srcH);
+          srcData = ctx.getImageData(0, 0, srcW, srcH).data;
+          srcname.textContent = name;
+          c.toBlob(function (b) {
+            if (!b) return;
+            if (origURL) URL.revokeObjectURL(origURL);
+            origURL = URL.createObjectURL(b);
+            showCurrent();
+          }, "image/png");
+          schedule();
+        }
+
+        function loadSample() {
+          var img = new Image();
+          img.onload = function () {
+            setSource(
+              function (ctx, w, h) {
+                ctx.drawImage(img, 0, 0, w, h);
+              },
+              img.naturalWidth,
+              img.naturalHeight,
+              "Ảnh mẫu",
+            );
+          };
+          img.onerror = function () {
+            say("Không tải được ảnh mẫu. Hãy chọn ảnh của bạn.");
+          };
+          img.src = "download.jpg";
+        }
+
+        function loadFile(file) {
+          if (!file || !/^image\//.test(file.type)) {
+            say("Tệp này không phải ảnh. Hãy chọn PNG, JPG, WebP hoặc GIF.");
+            return;
+          }
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            setSource(
+              function (ctx, w, h) {
+                ctx.drawImage(img, 0, 0, w, h);
+              },
+              img.naturalWidth,
+              img.naturalHeight,
+              file.name || "Ảnh đã dán",
+            );
+            URL.revokeObjectURL(url);
+            say("");
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            say("Không đọc được ảnh này. Hãy thử một tệp khác.");
+          };
+          img.src = url;
+        }
+
+        // Trung bình màu trong từng ô (box average)
+        function averageCells(N, M) {
+          var cells = new Float32Array(N * M * 3);
+          for (var cy = 0; cy < M; cy++) {
+            var y0 = Math.floor((cy * srcH) / M),
+              y1 = Math.max(y0 + 1, Math.floor(((cy + 1) * srcH) / M));
+            for (var cx = 0; cx < N; cx++) {
+              var x0 = Math.floor((cx * srcW) / N),
+                x1 = Math.max(x0 + 1, Math.floor(((cx + 1) * srcW) / N));
+              var r = 0,
+                g = 0,
+                b = 0,
+                n = 0;
+              for (var y = y0; y < y1 && y < srcH; y++) {
+                var p = (y * srcW + x0) * 4;
+                for (var x = x0; x < x1 && x < srcW; x++, p += 4) {
+                  r += srcData[p];
+                  g += srcData[p + 1];
+                  b += srcData[p + 2];
+                  n++;
+                }
+              }
+              var o = (cy * N + cx) * 3;
+              if (n) {
+                cells[o] = r / n;
+                cells[o + 1] = g / n;
+                cells[o + 2] = b / n;
+              }
+            }
+          }
+          return cells;
+        }
+
+        // Giảm số màu bằng k-means
+        function quantize(cells, k) {
+          var n = cells.length / 3;
+          if (k >= n) return;
+          var cent = new Float32Array(k * 3),
+            assign = new Uint16Array(n),
+            j,
+            i,
+            it;
+          for (j = 0; j < k; j++) {
+            i = Math.min(n - 1, Math.floor(((j + 0.5) * n) / k));
+            cent[j * 3] = cells[i * 3];
+            cent[j * 3 + 1] = cells[i * 3 + 1];
+            cent[j * 3 + 2] = cells[i * 3 + 2];
+          }
+          for (it = 0; it < 8; it++) {
+            var sum = new Float32Array(k * 3),
+              cnt = new Uint32Array(k);
+            for (i = 0; i < n; i++) {
+              var r = cells[i * 3],
+                g = cells[i * 3 + 1],
+                b = cells[i * 3 + 2],
+                best = 0,
+                bd = Infinity;
+              for (j = 0; j < k; j++) {
+                var dr = r - cent[j * 3],
+                  dg = g - cent[j * 3 + 1],
+                  db = b - cent[j * 3 + 2];
+                var d = dr * dr + dg * dg + db * db;
+                if (d < bd) {
+                  bd = d;
+                  best = j;
+                }
+              }
+              assign[i] = best;
+              cnt[best]++;
+              sum[best * 3] += r;
+              sum[best * 3 + 1] += g;
+              sum[best * 3 + 2] += b;
+            }
+            for (j = 0; j < k; j++)
+              if (cnt[j]) {
+                cent[j * 3] = sum[j * 3] / cnt[j];
+                cent[j * 3 + 1] = sum[j * 3 + 1] / cnt[j];
+                cent[j * 3 + 2] = sum[j * 3 + 2] / cnt[j];
+              }
+          }
+          for (i = 0; i < n; i++) {
+            j = assign[i];
+            cells[i * 3] = cent[j * 3];
+            cells[i * 3 + 1] = cent[j * 3 + 1];
+            cells[i * 3 + 2] = cent[j * 3 + 2];
+          }
+        }
+
+        function render() {
+          pending = false;
+          if (!srcData) return;
+          var N = clamp(num.value);
+          var M = Math.max(1, Math.round((N * srcH) / srcW));
+          var cells = averageCells(N, M);
+          var k = +colorsSel.value;
+          if (k) quantize(cells, k);
+
+          var block = Math.max(2, Math.round(OUT_TARGET / N));
+          var out = document.createElement("canvas");
+          out.width = N * block;
+          out.height = M * block;
+          var ctx = out.getContext("2d");
+          for (var cy = 0; cy < M; cy++) {
+            for (var cx = 0; cx < N; cx++) {
+              var o = (cy * N + cx) * 3;
+              ctx.fillStyle =
+                "rgb(" +
+                Math.round(cells[o]) +
+                "," +
+                Math.round(cells[o + 1]) +
+                "," +
+                Math.round(cells[o + 2]) +
+                ")";
+              ctx.fillRect(cx * block, cy * block, block, block);
+            }
+          }
+          if (gridCb.checked && block >= 4) {
+            ctx.fillStyle = "rgba(0,0,0,0.22)";
+            for (var gx = 1; gx < N; gx++)
+              ctx.fillRect(gx * block, 0, 1, out.height);
+            for (var gy = 1; gy < M; gy++)
+              ctx.fillRect(0, gy * block, out.width, 1);
+          }
+          lastN = N;
+          dims.textContent =
+            N +
+            " × " +
+            M +
+            " pixel  ·  ảnh xuất " +
+            out.width +
+            " × " +
+            out.height +
+            " px";
+          out.toBlob(function (b) {
+            if (!b) return;
+            pixelBlob = b;
+            if (pixelURL) URL.revokeObjectURL(pixelURL);
+            pixelURL = URL.createObjectURL(b);
+            showCurrent();
+          }, "image/png");
+        }
+
+        function showCurrent() {
+          if (pixelURL) resultImg.src = pixelURL;
+          if (origURL) origImg.src = origURL;
+        }
+
+        function schedule() {
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(render);
+        }
+
+        range.addEventListener("input", function () {
+          num.value = range.value;
+          schedule();
+        });
+        num.addEventListener("input", function () {
+          if (num.value === "") return;
+          range.value = clamp(num.value);
+          schedule();
+        });
+        num.addEventListener("change", function () {
+          num.value = clamp(num.value);
+          range.value = num.value;
+          schedule();
+        });
+        colorsSel.addEventListener("change", schedule);
+        gridCb.addEventListener("change", schedule);
+        // Đường trượt so sánh ảnh gốc (bên trái) và ảnh pixel (bên phải)
+        var cmp = $("cmp"),
+          handle = $("handle"),
+          dragging = false;
+        function setPos(p) {
+          p = Math.max(0, Math.min(100, p));
+          cmp.style.setProperty("--pos", p + "%");
+          handle.setAttribute("aria-valuenow", Math.round(p));
+        }
+        function posFromEvent(e) {
+          var r = cmp.getBoundingClientRect();
+          return r.width ? ((e.clientX - r.left) / r.width) * 100 : 50;
+        }
+        cmp.addEventListener("pointerdown", function (e) {
+          dragging = true;
+          try {
+            cmp.setPointerCapture(e.pointerId);
+          } catch (x) {}
+          setPos(posFromEvent(e));
+        });
+        cmp.addEventListener("pointermove", function (e) {
+          if (dragging) setPos(posFromEvent(e));
+        });
+        ["pointerup", "pointercancel"].forEach(function (t) {
+          cmp.addEventListener(t, function () {
+            dragging = false;
+          });
+        });
+        handle.addEventListener("keydown", function (e) {
+          var cur = +handle.getAttribute("aria-valuenow");
+          if (e.key === "ArrowLeft") {
+            setPos(cur - 5);
+            e.preventDefault();
+          } else if (e.key === "ArrowRight") {
+            setPos(cur + 5);
+            e.preventDefault();
+          } else if (e.key === "Home") {
+            setPos(0);
+            e.preventDefault();
+          } else if (e.key === "End") {
+            setPos(100);
+            e.preventDefault();
+          }
+        });
+
+        $("file").addEventListener("change", function (e) {
+          loadFile(e.target.files && e.target.files[0]);
+          e.target.value = "";
+        });
+
+        var drop = $("drop");
+        ["dragenter", "dragover"].forEach(function (t) {
+          document.addEventListener(t, function (e) {
+            e.preventDefault();
+            drop.classList.add("over");
+          });
+        });
+        ["dragleave", "drop"].forEach(function (t) {
+          document.addEventListener(t, function (e) {
+            e.preventDefault();
+            drop.classList.remove("over");
+          });
+        });
+        document.addEventListener("drop", function (e) {
+          var f =
+            e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) loadFile(f);
+        });
+        document.addEventListener("paste", function (e) {
+          var items = (e.clipboardData && e.clipboardData.items) || [];
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf("image/") === 0) {
+              loadFile(items[i].getAsFile());
+              break;
+            }
+          }
+        });
+
+        $("copy").addEventListener("click", function () {
+          if (!pixelBlob) return;
+          try {
+            navigator.clipboard
+              .write([new ClipboardItem({ "image/png": pixelBlob })])
+              .then(
+                function () {
+                  say("Đã sao chép ảnh. Bạn có thể dán vào nơi khác.");
+                },
+                function () {
+                  say(
+                    "Trình duyệt không cho sao chép tự động. Hãy nhấp chuột phải vào ảnh để lưu.",
+                  );
+                },
+              );
+          } catch (err) {
+            say(
+              "Trình duyệt không cho sao chép tự động. Hãy nhấp chuột phải vào ảnh để lưu.",
+            );
+          }
+        });
+
+        // Nút tải ảnh về (dùng khả năng tải tệp của trang)
+        var downloads = null,
+          lastN = 48;
+        try {
+          if (window.claude && window.claude.use) {
+            window.claude.use("downloads").then(
+              function (d) {
+                downloads = d;
+              },
+              function () {},
+            );
+          }
+        } catch (err) {}
+
+        function fileBase() {
+          var n = (srcname.textContent || "anh")
+            .replace(/\.[^.]*$/, "")
+            .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+            .replace(/^-+|-+$/g, "");
+          return n || "anh";
+        }
+
+        $("download").addEventListener("click", function () {
+          if (!pixelBlob) return;
+          var fname = fileBase() + "-pixel-" + lastN + "px.png";
+          if (!downloads) {
+            var a = document.createElement("a");
+            var u = URL.createObjectURL(pixelBlob);
+            a.href = u;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () {
+              URL.revokeObjectURL(u);
+            }, 4000);
+            say("Đã tải ảnh pixel về máy.");
+            return;
+          }
+          downloads.save({ filename: fname, data: pixelBlob }).then(
+            function () {
+              say("Đã lưu ảnh pixel.");
+            },
+            function (err) {
+              var code = err && err.code;
+              if (code === "declined") say("");
+              else if (code === "host_unavailable")
+                say(
+                  "Ứng dụng này không lưu được tệp. Hãy mở trang bằng trình duyệt.",
+                );
+              else
+                say(
+                  "Không tải được ảnh. Hãy thử lại hoặc nhấp chuột phải vào ảnh để lưu.",
+                );
+            },
+          );
+        });
+
+        loadSample();
+      })();
+    </script>
+  </body>
+</html>
